@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+import accelerated
 from backends import AppsScriptBackend, LocalBackend, record_sale, reverse_sale
 from sheet_logic import (OVERSEAS_MAX, SQUAD_MAX, TEAM_FULL_NAME, TEAMS, UNSOLD_MARK, plan_mark_unsold, find_player,
                          find_summary, find_team_blocks, fmt_money, list_players, norm,
@@ -113,9 +114,12 @@ st.session_state.setdefault("history", [])
 st.session_state.setdefault("flash", None)
 
 
+MAIN_PAGE, AC_PAGE = "🔨 Main auction", "⚡ Accelerated auction"
+
 with st.sidebar:
     st.markdown("### 🏏 IPL Auction Desk")
     st.caption(backend.label)
+    page = st.radio("Page", [MAIN_PAGE, AC_PAGE], key="page", label_visibility="collapsed")
     if st.session_state.get("unlocked") and st.button("🔒 Lock", use_container_width=True):
         st.session_state.unlocked = False
         st.rerun()
@@ -144,6 +148,10 @@ with st.sidebar:
         st.markdown(f"{badge(code)} &nbsp;**{purse}** &nbsp;·&nbsp; {s.squad_size}/{SQUAD_MAX} · ✈️ {ov}",
                     unsafe_allow_html=True)
 
+
+if page == AC_PAGE:
+    accelerated.render(backend, data, load, badge)
+    st.stop()
 
 st.title("IPL Auction Desk")
 sold_n = sum(p.sold for p in players)
@@ -227,6 +235,8 @@ with right:
             return f"{name}  (not in auction list)"
         if p.unsold:
             tag = "  🚫 UNSOLD"
+        elif p.nominated:
+            tag = f"  ⚡ {p.team}"
         elif p.sold:
             tag = f"  ✅ SOLD → {p.team} {p.price:g}" if p.price is not None else "  ✅ SOLD"
         else:

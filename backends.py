@@ -74,6 +74,19 @@ class AppsScriptBackend:
     def copy_format(self, tab, src_row, dst_row, col, ncols=2):
         self._call("copy_format", tab=tab, src_row=src_row, dst_row=dst_row, col=col, ncols=ncols)
 
+    def run_batch(self, ops: list[dict]):
+        if not ops:
+            return
+        try:
+            self._call("batch", ops=ops)
+        except RuntimeError as e:
+            if "Unknown action" in str(e):
+                raise RuntimeError(
+                    "The Apps Script in the sheet is an older version. Paste in the new Code.gs, then "
+                    "Deploy → Manage deployments → Edit → Version: New version → Deploy."
+                ) from None
+            raise
+
 
 class LocalBackend:
 
@@ -83,6 +96,7 @@ class LocalBackend:
         for tab in TABS:
             with open(folder / f"{tab}.csv", encoding="utf-8", newline="") as f:
                 self.grids[tab] = pad([row for row in csv.reader(f)])
+        self.backgrounds = {tab: {} for tab in TABS}
         self.label = "Demo copy (nothing is written to Google)"
         self.url = None
         self.is_demo = True
@@ -116,6 +130,46 @@ class LocalBackend:
 
     def copy_format(self, *a, **k):
         pass
+
+    def delete_rows(self, tab, rows):
+        for r in sorted(set(rows), reverse=True):
+            del self.grids[tab][r]
+            self.backgrounds[tab] = {(rr - (rr > r), c): v for (rr, c), v in self.backgrounds[tab].items() if rr != r}
+
+    def set_rows(self, tab, row, values, col=0):
+        for i, vals in enumerate(values):
+            for j, v in enumerate(vals):
+                self._ensure(tab, row + i, col + j)
+                if isinstance(v, float):
+                    v = f"{v:.2f}".rstrip("0").rstrip(".")
+                self.grids[tab][row + i][col + j] = "" if v is None else str(v)
+
+    def set_backgrounds(self, tab, ranges):
+        for g in ranges:
+            for r in range(g["row"], g["row"] + g.get("nrows", 1)):
+                for c in range(g["col"], g["col"] + g.get("ncols", 1)):
+                    if g.get("color"):
+                        self.backgrounds[tab][(r, c)] = g["color"]
+                    else:
+                        self.backgrounds[tab].pop((r, c), None)
+
+    def run_batch(self, ops: list[dict]):
+        for op in ops:
+            a = op["action"]
+            if a == "write":
+                self.write([Change(c["tab"], c["row"], c["col"], c["value"]) for c in op["changes"]])
+            elif a == "insert_row":
+                self.insert_row(op["tab"], op["row"])
+            elif a == "copy_format":
+                pass
+            elif a == "delete_rows":
+                self.delete_rows(op["tab"], op["rows"])
+            elif a == "set_rows":
+                self.set_rows(op["tab"], op["row"], op["values"], op.get("col", 0))
+            elif a == "set_backgrounds":
+                self.set_backgrounds(op["tab"], op["ranges"])
+            else:
+                raise RuntimeError(f"Unknown action '{a}'.")
 
 
 def record_sale(backend, player, price, team, *, dry_run=False, **opts):

@@ -118,7 +118,11 @@ class Player:
 
     @property
     def sold(self) -> bool:
-        return bool(self.team.strip()) and not self.unsold
+        return team_code(self.team) is not None and self.price is not None
+
+    @property
+    def nominated(self) -> bool:
+        return bool(self.team.strip()) and not self.sold and not self.unsold
 
     @property
     def available(self) -> bool:
@@ -365,7 +369,7 @@ def _adjust(plan, tab, values, formulas, r, c, delta, label):
 
 def plan_sale(auction_values, roster_values, roster_formulas, player_name, price, code,
               overseas_override: bool | None = None,
-              slot_row: int | None = None) -> Plan:
+              slot_row: int | None = None, roster_only: bool = False) -> Plan:
     plan = Plan()
     player_name = player_name.strip()
     if not player_name:
@@ -392,10 +396,10 @@ def plan_sale(auction_values, roster_values, roster_formulas, player_name, price
         plan.warnings.append(f"'{player_name}' isn't in the auction list, so only the roster tab will be updated.")
     else:
         player_name = p.name
-        if p.sold:
+        if p.sold and not roster_only:
             plan.errors.append(f"{p.name} is already sold to {p.team} for {p.price:g} Cr. "
                                f"Reverse that sale first if it needs changing.")
-        if p.base is not None and price < p.base:
+        if p.base is not None and price < p.base and not roster_only:
             plan.warnings.append(f"Price is below {p.name}'s base price ({fmt_money(p.base)}).")
 
     for other_code, b in blocks.items():
@@ -420,7 +424,7 @@ def plan_sale(auction_values, roster_values, roster_formulas, player_name, price
     if plan.errors:
         return plan
 
-    if p is not None:
+    if p is not None and not roster_only:
         plan.changes.append(Change("auction", p.row, lay.price_col, price, "auction price"))
         plan.changes.append(Change("auction", p.row, lay.team_col, code, "auction team"))
 
