@@ -59,18 +59,18 @@ def badge(code: str) -> str:
     return f'<span class="badge" style="background:{TEAM_COLORS.get(code, "#555")};color:{fg}">{code}</span>'
 
 
-@st.cache_resource(show_spinner=False)
-def apps_script_backend(url: str, token: str, auction_tab: str, roster_tab: str):
-    return AppsScriptBackend(url, token, auction_tab or None, roster_tab or None)
-
-
 def get_backend():
     try:
         cfg = dict(st.secrets["apps_script"]) if "apps_script" in st.secrets else None
     except Exception:
         cfg = None
     if cfg:
-        return apps_script_backend(cfg["url"], cfg["token"], cfg.get("auction_tab", ""), cfg.get("roster_tab", ""))
+        key = (cfg["url"], cfg["token"], cfg.get("auction_tab", ""), cfg.get("roster_tab", ""))
+        if st.session_state.get("backend_key") != key:
+            st.session_state.backend = AppsScriptBackend(cfg["url"], cfg["token"], key[2] or None, key[3] or None)
+            st.session_state.backend_key = key
+            st.session_state.pop("data", None)
+        return st.session_state.backend
     if "demo_backend" not in st.session_state:
         st.session_state.demo_backend = LocalBackend(Path(__file__).parent / "sample_data")
     return st.session_state.demo_backend
@@ -126,8 +126,50 @@ with st.sidebar:
     if backend.url:
         st.link_button("Open the sheet", backend.url, use_container_width=True)
     if st.button("🔄 Refresh from sheet", use_container_width=True):
+        if hasattr(backend, "unpin"):
+            backend.unpin()
         load(force=True)
         st.rerun()
+    if hasattr(backend, "connect"):
+        if backend.switched_elsewhere:
+            st.warning("The sheet was switched on another device. Press **Refresh from sheet** to use the new one.")
+        with st.expander("🔗 Change sheet"):
+            link = st.text_input("Google Sheet link", key="new_sheet_link", placeholder="https://docs.google.com/spreadsheets/d/…",
+                                 help="The sheet must be shared as Editor with the Google account the Apps Script runs as.")
+            if st.button("Connect", type="primary", use_container_width=True, disabled=not link.strip()):
+                problem = None
+                try:
+                    title, grids = backend.preview(link)
+                    _, new_players = list_players(grids["auction"][0])
+                    new_blocks = find_team_blocks(*grids["roster"])
+                    if not new_players:
+                        problem = "The first tab has no players under FULL NAME."
+                    elif not new_blocks:
+                        problem = ("Couldn't find any team columns on the squads tab (a team name with 'in CR' "
+                                   "next to it).")
+                except Exception as e:
+                    problem = str(e)
+                if problem:
+                    st.error(f"Not connected: {problem}")
+                else:
+                    try:
+                        title = backend.connect(link)
+                    except Exception as e:
+                        st.error(f"Not connected: {e}")
+                    else:
+                        for k in ("data", "player", "team", "price", "reverse_pick", "new_sheet_link"):
+                            st.session_state.pop(k, None)
+                        for code in TEAMS:
+                            st.session_state.pop(f"ac_{code}", None)
+                        st.session_state.history = []
+                        missing_teams = [c for c in TEAMS if c not in new_blocks]
+                        note = f" No squad column for: {', '.join(missing_teams)}." if missing_teams else ""
+                        msg = ("success", f"Connected to **{title}**.{note}")
+                        if page == AC_PAGE:
+                            st.session_state.ac_flash = [msg]
+                        else:
+                            st.session_state.flash = msg
+                        st.rerun()
     if backend.is_demo:
         st.warning("**Demo mode.** Sales go into a local copy of your sample sheet. "
                    "Add your Apps Script URL and token to the Streamlit secrets to write to the real sheet "

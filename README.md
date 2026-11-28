@@ -16,6 +16,19 @@ It also has:
 - **Undo last sale** and a **Reverse a sale** tab,
 - tabs for team purses, squads and the full auction list.
 
+## Switching to a different sheet
+
+1. Share the new sheet as **Editor** with the Google account the Apps Script runs as (the spare account).
+2. In the app's sidebar, open **🔗 Change sheet**, paste the sheet's link and press **Connect**.
+
+The app first checks the new sheet has a player list and team columns; if not, nothing changes. Once
+connected, every device using the app follows the new sheet. A device that already had the app open keeps
+using the old sheet until **Refresh from sheet** is pressed, and shows a notice saying so. The new sheet
+doesn't need its own Apps Script, and the Streamlit secrets don't change. Leave `auction_tab` and
+`roster_tab` empty in the secrets so differently named tabs are found automatically.
+
+Don't delete the sheet that holds the Apps Script: the script lives there.
+
 ## Accelerated auction
 
 Open **⚡ Accelerated auction** in the sidebar.
@@ -144,6 +157,8 @@ not "Demo mode". Record a test sale, check the sheet, then press **Undo last sal
 | Sidebar says **Demo mode** | The `[apps_script]` secrets weren't found. |
 
 ## Changing names later
+
+To use a completely different sheet, see **Switching to a different sheet** above.
 
 - **Spreadsheet name:** nothing to change.
 - **Tab names:** update `auction_tab` / `roster_tab` in Secrets, or leave them as `""`.

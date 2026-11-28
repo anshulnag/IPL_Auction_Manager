@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import csv
 import json
+import re
 from pathlib import Path
 
 from sheet_logic import Change, pad
@@ -26,10 +27,12 @@ class AppsScriptBackend:
         self.label = "Google Sheet (via Apps Script)"
         self.url = None
         self.is_demo = False
+        self.sheet_id = None
+        self.default_id = None
 
     def _call(self, action, **payload):
         body = {"token": self.token, "action": action, "auction_tab": self.auction_tab,
-                "roster_tab": self.roster_tab, **payload}
+                "roster_tab": self.roster_tab, "sheet_id": self.sheet_id or "", **payload}
         r = self.session.post(self.script_url, data=json.dumps(body),
                               headers={"Content-Type": "text/plain;charset=utf-8"}, timeout=self.timeout)
         r.raise_for_status()
@@ -51,6 +54,35 @@ class AppsScriptBackend:
         out = self._call("read")
         self.label = f"Google Sheet · {out.get('title', '')}"
         self.url = out.get("url")
+        self.sheet_id = out.get("id") or self.sheet_id
+        self.default_id = out.get("default_id") or self.default_id
+        return self._grids(out)
+
+    @property
+    def switched_elsewhere(self) -> bool:
+        return bool(self.sheet_id and self.default_id and self.sheet_id != self.default_id)
+
+    def unpin(self):
+        self.sheet_id = None
+
+    def preview(self, link: str):
+        out = self._call("read", sheet_id=sheet_id_from(link))
+        return out.get("title", ""), self._grids(out)
+
+    def connect(self, link: str):
+        try:
+            out = self._call("connect", sheet_url=link)
+        except RuntimeError as e:
+            if "Unknown action" in str(e):
+                raise RuntimeError(
+                    "The Apps Script in the sheet is an older version. Paste in the new Code.gs, then "
+                    "Deploy → Manage deployments → Edit → Version: New version → Deploy."
+                ) from None
+            raise
+        self.sheet_id = self.default_id = out["id"]
+        return out.get("title", "")
+
+    def _grids(self, out):
         data = {}
         for tab in TABS:
             t = out["tabs"][tab]
@@ -86,6 +118,16 @@ class AppsScriptBackend:
                     "Deploy → Manage deployments → Edit → Version: New version → Deploy."
                 ) from None
             raise
+
+
+def sheet_id_from(link: str) -> str:
+    s = (link or "").strip()
+    m = re.search(r"/d/([a-zA-Z0-9_-]{20,})", s)
+    if m:
+        return m.group(1)
+    if re.fullmatch(r"[a-zA-Z0-9_-]{20,}", s):
+        return s
+    raise ValueError("That doesn't look like a Google Sheets link. Copy it from the browser's address bar.")
 
 
 class LocalBackend:
