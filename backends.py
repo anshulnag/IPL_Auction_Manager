@@ -11,6 +11,15 @@ from sheet_logic import Change, cell, find_player, find_summary, find_team_block
 TABS = ("auction", "roster")
 
 
+def _parse_ac(text):
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
 class SheetConflict(RuntimeError):
     pass
 
@@ -107,6 +116,7 @@ class AppsScriptBackend:
             vals, forms = pad(vals, width), pad(forms, width)
             forms += [[""] * width for _ in range(len(vals) - len(forms))]
             data[tab] = (vals, forms)
+        data["ac"] = _parse_ac(out.get("ac"))
         return data
 
     def write(self, changes: list[Change]):
@@ -152,6 +162,7 @@ class LocalBackend:
             with open(folder / f"{tab}.csv", encoding="utf-8", newline="") as f:
                 self.grids[tab] = pad([row for row in csv.reader(f)])
         self.backgrounds = {tab: {} for tab in TABS}
+        self.ac_text = None
         self.label = "Demo copy (nothing is written to Google)"
         self.url = None
         self.is_demo = True
@@ -160,7 +171,9 @@ class LocalBackend:
         return {"auction": "Sheet", "roster": "ROSTER"}[tab]
 
     def read(self):
-        return {t: (copy.deepcopy(g), copy.deepcopy(g)) for t, g in self.grids.items()}
+        data = {t: (copy.deepcopy(g), copy.deepcopy(g)) for t, g in self.grids.items()}
+        data["ac"] = _parse_ac(self.ac_text)
+        return data
 
     def _ensure(self, tab, r, c):
         g = self.grids[tab]
@@ -216,7 +229,9 @@ class LocalBackend:
             a = op["action"]
             if a == "expect":
                 continue
-            if a == "write":
+            if a == "ac_put":
+                self.ac_text = op.get("data") or None
+            elif a == "write":
                 self.write([Change(c["tab"], c["row"], c["col"], c["value"]) for c in op["changes"]])
             elif a == "copy_format":
                 pass
@@ -265,13 +280,18 @@ def _guards(data, changes, extra=()):
     return [{"tab": t, "row": r, "col": c, "value": cell(grids[t], r, c)} for t, r, c in sorted(keys)]
 
 
-def apply_changes(backend, data, changes, extra=(), format_from=None):
-    ops = [{"action": "expect", "cells": _guards(data, changes, extra)},
-           {"action": "write", "changes": [{"tab": c.tab, "row": c.row, "col": c.col, "value": c.value}
+def change_ops(changes, format_from=None):
+    ops = [{"action": "write", "changes": [{"tab": c.tab, "row": c.row, "col": c.col, "value": c.value}
                                            for c in changes]}]
     if format_from:
         src, dst, col = format_from
         ops.append({"action": "copy_format", "tab": "roster", "src_row": src, "dst_row": dst, "col": col, "ncols": 2})
+    return ops
+
+
+def apply_changes(backend, data, changes, extra=(), format_from=None, extra_ops=()):
+    ops = [{"action": "expect", "cells": _guards(data, changes, extra)}]
+    ops += change_ops(changes, format_from) + list(extra_ops)
     return backend.run_batch(ops, read_after=True)
 
 
