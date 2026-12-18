@@ -66,12 +66,12 @@ def get_backend():
         cfg = None
     if cfg:
         key = (cfg["url"], cfg["token"], cfg.get("auction_tab", ""), cfg.get("roster_tab", ""))
-        if st.session_state.get("backend_key") != key:
+        if st.session_state.get("backend_key") != key or type(st.session_state.get("backend")) is not AppsScriptBackend:
             st.session_state.backend = AppsScriptBackend(cfg["url"], cfg["token"], key[2] or None, key[3] or None)
             st.session_state.backend_key = key
             st.session_state.pop("data", None)
         return st.session_state.backend
-    if "demo_backend" not in st.session_state:
+    if type(st.session_state.get("demo_backend")) is not LocalBackend:
         st.session_state.demo_backend = LocalBackend(Path(__file__).parent / "sample_data")
     return st.session_state.demo_backend
 
