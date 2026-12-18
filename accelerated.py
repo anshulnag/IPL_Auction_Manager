@@ -4,7 +4,6 @@ import difflib
 import json
 import random
 import re
-import time
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -589,20 +588,14 @@ def render(backend, data, load, badge):
     def info_line(r):
         return " · ".join((r.country or "country?", f"base {r.base:g}" if r.base is not None else "base?"))
 
-    st.markdown("##### 🎡 Wheel")
+    st.markdown("##### 🎱 Draw a player")
     w1, w2 = st.columns([1, 1.2], gap="large")
     with w1:
         include_unsold = st.checkbox("Include unsold players", key="acw_unsold")
         pool = [r for r in rows if r.state == PENDING or (include_unsold and r.state == UNSOLD)]
         wheel = st.empty()
-        if st.button("Spin the wheel", type="primary", width="stretch", disabled=not pool, key="acw_spin"):
-            winner = random.choice(pool)
-            names = [r.name for r in pool]
-            for i in range(22 if len(pool) > 1 else 1):
-                wheel.markdown(f'<div class="acwheel">{random.choice(names)}<small>spinning…</small></div>',
-                               unsafe_allow_html=True)
-                time.sleep(0.04 + i * 0.012)
-            st.session_state.ac_pick = winner.entry["name"]
+        if st.button("🎱 Draw a player", type="primary", width="stretch", disabled=not pool, key="acw_spin"):
+            st.session_state.ac_pick = random.choice(pool).entry["name"]
         picked = next((r for r in rows if norm(r.entry["name"]) == norm(st.session_state.get("ac_pick", ""))), None)
         if picked is not None:
             badges = " ".join(badge(t) for t in picked.entry.get("teams", []) if team_code(t))
@@ -626,7 +619,7 @@ def render(backend, data, load, badge):
             st.markdown(f"**{picked.name}** is already sold to {badge(picked.team)} for "
                         f"{fmt_money(picked.price)}.", unsafe_allow_html=True)
         else:
-            st.caption("Spin the wheel, or use the table below to pick any player.")
+            st.caption("Draw a player, or use the table below to pick any player.")
 
     st.markdown("##### 📋 AC set")
     f1, f2, f3 = st.columns([2, 1, 1.4])

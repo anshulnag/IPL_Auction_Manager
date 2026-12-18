@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hmac
 import random
-import time
 from pathlib import Path
 
 import pandas as pd
@@ -240,7 +239,7 @@ def on_player_change():
 left, right = st.columns([1, 1.35], gap="large")
 
 with left:
-    st.subheader("🎡 Roulette")
+    st.subheader("🎱 Draw a player")
     set_names = list(sets)
     first_open = next((s for s in set_names if any(p.available for p in sets[s])), set_names[0] if set_names else None)
 
@@ -254,15 +253,9 @@ with left:
     include_unsold = st.checkbox("Include unsold players (re-auction)", value=False)
     pool = [p for p in sets.get(chosen_set, []) if p.available or (include_unsold and p.unsold)]
     wheel = st.empty()
-    spin = st.button("Spin the wheel", type="primary", width="stretch", disabled=not pool)
+    spin = st.button("🎱 Draw a player", type="primary", width="stretch", disabled=not pool)
     if spin and pool:
         winner = random.choice(pool)
-        names = [p.name for p in pool]
-        frames = 22 if len(pool) > 1 else 1
-        for i in range(frames):
-            n = random.choice(names)
-            wheel.markdown(f'<div class="wheel">{n}<small>spinning…</small></div>', unsafe_allow_html=True)
-            time.sleep(0.04 + i * 0.012)
         st.session_state.player = winner.name
         if winner.base:
             st.session_state.price = float(winner.base)
